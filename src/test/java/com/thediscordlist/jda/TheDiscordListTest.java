@@ -91,6 +91,23 @@ class TheDiscordListTest {
     }
 
     @Test
+    void aShardThatStartsWhileTheTopologyIsReadIsNotMissed() {
+        JDA first = stub(JDA.class, jdaAnswers(0, 2, JDA.Status.CONNECTED, 42L, 3, Set.of()), new CopyOnWriteArrayList<>());
+        JDA second = stub(JDA.class, jdaAnswers(1, 2, JDA.Status.CONNECTED, 42L, 3, Set.of()), new CopyOnWriteArrayList<>());
+        // The second shard leaves the queue for the running list right after the first of the two reads.
+        AtomicInteger reads = new AtomicInteger();
+        Supplier<TheDiscordList.JdaBot> starting = () -> {
+            reads.set(0);
+            return new TheDiscordList.JdaBot(
+                    () -> reads.getAndIncrement() == 0 ? List.of(first) : List.of(first, second),
+                    () -> reads.getAndIncrement() == 0 ? 1 : 0, () -> 2, l -> {}, l -> {});
+        };
+
+        assertEquals(Topology.allLocal(2), starting.get().topology(null));
+        assertNull(starting.get().serverCount(), "a count without the starting shard");
+    }
+
+    @Test
     void commandsMapToTheApiShape() {
         Command slash = command(Command.Type.SLASH, "config", "Configure the bot", true,
                 DefaultMemberPermissions.enabledFor(Permission.MANAGE_SERVER), Map.of(

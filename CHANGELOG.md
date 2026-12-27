@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   longer stops the publisher that called it.
 - A `429` waits for its `Retry-After`. `X-RateLimit-Reset` only counts without
   one, so a host clock that runs behind no longer stretches the wait.
+- A shard that starts while the package counts them no longer goes missing, which
+  could leave heartbeats off as `cluster-count-unknown` or undercount the servers.
 
 ## [0.3.0] - 2026-11-12
 
