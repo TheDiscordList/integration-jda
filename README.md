@@ -44,8 +44,9 @@ Your **stats token** is on the listing's manage page, under the API tab. It is
 scoped to one listing, so it is the only credential this package needs.
 
 `autopost` is safe to call before or after the bot is ready. With a missing
-token it logs one warning and returns an inert `Autoposter`: a forgotten
-environment variable never takes down a deploy.
+token, or one with whitespace or non-ASCII characters inside, it logs one warning
+and returns an inert `Autoposter`: a bad environment variable never takes down a
+deploy.
 
 ## Sharding
 

@@ -496,6 +496,28 @@ class AutoposterTest {
     }
 
     @Test
+    void aMangledTokenIsInertAndNeverQuoted() throws Exception {
+        List<String> messages = new CopyOnWriteArrayList<>();
+        AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl()).listener(new Autoposter.Listener() {
+            @Override
+            public void onError(Failure failure) {
+                messages.add(failure.message());
+            }
+        });
+        options.backoffBaseMillis = 1;
+        for (String token : new String[] {"tdl\u200btoken", "tdl\ntoken", "tdl token", "tdl_tok\u00e9n"}) {
+            Autoposter inert = Autoposter.create(token, options, "ua", bot);
+            inert.build("1", SINGLE);
+
+            assertEquals("disabled", await(inert.postHeartbeat()).skipped());
+            assertTrue(inert.isInert());
+            inert.close();
+        }
+        assertEquals(List.of(), messages);
+        server.assertQuiet(200);
+    }
+
+    @Test
     void pastedBearerPrefixesAndWhitespaceAreStripped() throws Exception {
         AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl()).listener(events);
         poster = Autoposter.create("  Bearer tdl_token\n", options, "ua", bot);
