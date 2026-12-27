@@ -321,15 +321,25 @@ class AutoposterTest {
     }
 
     @Test
-    void rateLimitHonoursTheResetHeader() throws Exception {
+    void rateLimitHonoursTheResetHeaderWithoutARetryAfter() throws Exception {
         long reset = System.currentTimeMillis() / 1000 + 300;
-        server.respond(429, "{}", "Retry-After", "1", "X-RateLimit-Reset", Long.toString(reset));
+        server.respond(429, "{}", "X-RateLimit-Reset", Long.toString(reset));
 
         long now = Publisher.now();
         await(build(SINGLE, new AutopostOptions().statsInterval(Duration.ofMinutes(1))).postStats());
 
         assertTrue(poster.api().suspendedUntil >= now + 295_000);
         assertTrue(poster.api().suspendedUntil <= Publisher.now() + 303_000);
+    }
+
+    @Test
+    void aHostClockThatRunsBehindCannotStretchTheRetryAfter() throws Exception {
+        long reset = System.currentTimeMillis() / 1000 + 1_800;
+        server.respond(429, "{}", "Retry-After", "60", "X-RateLimit-Reset", Long.toString(reset));
+
+        await(build(SINGLE, new AutopostOptions().statsInterval(Duration.ofSeconds(30))).postStats());
+
+        assertTrue(poster.api().suspendedUntil <= Publisher.now() + 62_001);
     }
 
     @Test

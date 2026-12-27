@@ -243,9 +243,9 @@ heartbeat's internal stats forward.
   suspends and re-probes every 30 minutes rather than disabling: the plan is
   checked per request, so a bot can gain it mid-run.
 - **Rate limits are shared.** Stats and commands share 60 requests a minute per
-  bot. A `429` suspends both, honouring `Retry-After` and `X-RateLimit-Reset`
-  for at most an hour, and the request is retried once the window lifts if that
-  comes before its next run. Heartbeats have a separate limit: a `429` on a beat
+  bot. A `429` suspends both for `Retry-After`, or until `X-RateLimit-Reset`
+  without one, for at most an hour, and the request is retried once the window
+  lifts if that comes before its next run. Heartbeats have a separate limit: a `429` on a beat
   holds back neither stats nor commands, and a `429` on those holds back no beat,
   since a dropped heartbeat reads as "down".
 - **`404` never means "bad token".** It means the id is unknown or belongs to a

@@ -118,8 +118,9 @@ final class ApiClient {
         double retryAfter = number(headers.firstValue("Retry-After").orElse(null));
         double reset = number(headers.firstValue("X-RateLimit-Reset").orElse(null));
         long waitMs = retryAfter > 0 ? Math.round(retryAfter * 1000) : DEFAULT_RETRY_AFTER_MS;
-        // The reset is a wall-clock epoch, so only the time left until it carries over to the monotonic clock.
-        if (reset > 0) {
+        // The reset is a wall-clock epoch: only the time left until it carries over to the monotonic clock, and a
+        // host clock that runs behind stretches it, so Retry-After wins when both are there.
+        if (!(retryAfter > 0) && reset > 0) {
             waitMs = Math.max(waitMs, Math.round(reset * 1000) - System.currentTimeMillis());
         }
         return Math.min(waitMs, MAX_RETRY_AFTER_MS) + ThreadLocalRandom.current().nextLong(RATE_LIMIT_JITTER_MS + 1);
