@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `post.published` and `bot.incident_opened`, `bot.incident_updated` and
+  `bot.incident_resolved` in the documented webhook events, with their fields.
+
 ### Fixed
 
 - A stats token with an invisible character or a line break inside is refused

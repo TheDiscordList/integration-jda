@@ -212,7 +212,14 @@ in constant time, and returns the parsed envelope. Failures throw
 | `server.joined` | `joined_at`, `user` (server listings only) |
 | `bot.added` | `added_at`, `user` |
 | `bot.stats_reported` | `guild_count`, `shard_count`, `reported_at` |
+| `post.published` | `title`, `excerpt`, `emoji`, `tag`, `url`, `published_at`, `user` |
+| `bot.incident_opened`, `bot.incident_updated`, `bot.incident_resolved` | `incident_id`, `title`, `message`, `state`, `severity`, `cluster_id`, `automatic`, `started_at`, `resolved_at`, `status_url` |
 | `webhook.ping` | `message` |
+
+An incident's `state` is `investigating`, `identified`, `monitoring` or
+`resolved`, and its `severity` is `down`, `degraded` or `none`. `cluster_id` is
+null when it covers the whole bot, `resolved_at` while it is open, and
+`status_url` while the public status page is off.
 
 `data` is a Jackson `JsonNode`, so a field added tomorrow is readable today, and
 an event name this version does not know still parses.
