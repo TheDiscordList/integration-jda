@@ -44,7 +44,7 @@ abstract class Publisher {
     private final ScheduledThreadPoolExecutor executor;
     private final Set<Integer> reported = new HashSet<>();
     private final Set<CompletableFuture<PostResult>> pending = ConcurrentHashMap.newKeySet();
-    private ScheduledFuture<?> timer;
+    ScheduledFuture<?> timer;
 
     Publisher(Kind kind, Autoposter owner, Context ctx) {
         this.kind = kind;
@@ -198,6 +198,7 @@ abstract class Publisher {
         Integer status = outcome.status();
         switch (outcome.kind()) {
             case OK:
+                suspendedUntil = 0;
                 owner.posted(kind, status);
                 return new PostResult(true, status, null);
             case DROPPED:
@@ -408,8 +409,10 @@ abstract class Publisher {
             if (ctx.topology().clusterCount() == null) {
                 return PostResult.skipped("cluster-count-unknown");
             }
+            boolean suspended = now() < suspendedUntil;
             PostResult result = beat(true);
-            if (started && disabledReason == null && !scheduled()) {
+            // The next beat may be parked at the end of a plan suspension this one just lifted.
+            if (started && disabledReason == null && (suspended || !scheduled())) {
                 scheduleNext(0);
             }
             return result;

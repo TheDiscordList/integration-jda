@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -59,8 +60,16 @@ class AutoposterTest {
         return build(SINGLE, new AutopostOptions());
     }
 
-    private static PostResult await(java.util.concurrent.CompletableFuture<PostResult> future) throws Exception {
+    private static PostResult await(CompletableFuture<PostResult> future) throws Exception {
         return future.get(15, TimeUnit.SECONDS);
+    }
+
+    /** Read on the publisher's own thread, behind whatever it is doing. -1 when nothing is scheduled. */
+    private static long nextRunMillis(Publisher publisher) throws Exception {
+        CompletableFuture<Long> delay = new CompletableFuture<>();
+        publisher.execute(() -> delay.complete(
+                publisher.scheduled() ? publisher.timer.getDelay(TimeUnit.MILLISECONDS) : -1));
+        return delay.get(5, TimeUnit.SECONDS);
     }
 
     @Test
@@ -198,6 +207,18 @@ class AutoposterTest {
         assertNull(poster.heartbeat().disabledReason);
         assertTrue(poster.heartbeat().suspendedUntil >= Publisher.now() + Duration.ofMinutes(29).toMillis());
         assertEquals(List.of("error:HEARTBEAT:403:false"), events.log);
+    }
+
+    @Test
+    void aManualBeatThatLandsLiftsThePlanSuspension() throws Exception {
+        server.respond(403, "{}");
+        build();
+        poster.startHeartbeat();
+        server.take();
+
+        assertTrue(await(poster.postHeartbeat()).ok());
+
+        assertTrue(nextRunMillis(poster.heartbeat()) <= 35_000);
     }
 
     @Test
@@ -538,6 +559,26 @@ class AutoposterTest {
     }
 
     @Test
+    void aListenerThrowingAnErrorDoesNotStopTheHeartbeat() throws Exception {
+        CountDownLatch posted = new CountDownLatch(1);
+        AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl())
+                .listener(new Autoposter.Listener() {
+                    @Override
+                    public void onPosted(Kind type, int status) {
+                        posted.countDown();
+                        throw new NoClassDefFoundError("listener boom");
+                    }
+                });
+        poster = Autoposter.create("tdl_token", options, "ua", bot);
+        poster.build("1", SINGLE);
+
+        poster.startHeartbeat();
+        assertTrue(posted.await(5, TimeUnit.SECONDS));
+
+        assertTrue(nextRunMillis(poster.heartbeat()) > 0, "no further beat is scheduled");
+    }
+
+    @Test
     void closedPostersAnswerWithoutSending() throws Exception {
         build().close();
 
@@ -558,7 +599,7 @@ class AutoposterTest {
         }));
 
         poster.postStats();
-        java.util.concurrent.CompletableFuture<PostResult> queued = poster.postStats();
+        CompletableFuture<PostResult> queued = poster.postStats();
         poster.close();
 
         assertEquals("closed", await(queued).skipped());

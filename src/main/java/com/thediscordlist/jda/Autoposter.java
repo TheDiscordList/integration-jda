@@ -270,7 +270,7 @@ public final class Autoposter implements AutoCloseable {
     private void notify(Consumer<Listener> event) {
         try {
             event.accept(listener);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             LOG.log(Level.WARNING, "A TheDiscordList listener threw", e);
         }
     }

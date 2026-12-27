@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A manual heartbeat that lands lifts the plan suspension. After an upgrade to
+  Gold the next beat could still be up to 30 minutes away, which the API reads as
+  an outage.
+- A listener that throws an `Error`, or a checked exception from Kotlin, no
+  longer stops the publisher that called it.
+
 ## [0.3.0] - 2026-11-12
 
 ### Added
