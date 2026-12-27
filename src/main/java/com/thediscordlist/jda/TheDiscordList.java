@@ -48,12 +48,18 @@ public final class TheDiscordList {
                 jda::addEventListener, jda::removeEventListener), token, options);
     }
 
-    /** Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. */
+    /**
+     * Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. A
+     * manager from {@code build(false)} without a shard total has no shards to listen to until its {@code login()}.
+     */
     public static Autoposter autopost(ShardManager shardManager, String token) {
         return autopost(shardManager, token, new AutopostOptions());
     }
 
-    /** Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. */
+    /**
+     * Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. A
+     * manager from {@code build(false)} without a shard total has no shards to listen to until its {@code login()}.
+     */
     public static Autoposter autopost(ShardManager shardManager, String token, AutopostOptions options) {
         Objects.requireNonNull(shardManager, "shardManager");
         return attach(new JdaBot(shardManager::getShards, shardManager::getShardsQueued,

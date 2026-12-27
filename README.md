@@ -61,6 +61,10 @@ deploy.
 TheDiscordList.autopost(shardManager, System.getenv("TDL_TOKEN"));
 ```
 
+After `build(false)` without `setShardsTotal(...)`, call `shardManager.login()`
+first: until then JDA has no shards to listen to and throws a
+`NullPointerException`.
+
 Every process heartbeats for **itself**, with its own shards. A manager
 reporting "all fine" for a process whose host has died is exactly the failure
 the status page exists to catch.
