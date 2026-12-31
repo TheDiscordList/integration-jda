@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `post.published` and `bot.incident_opened`, `bot.incident_updated` and
+  `bot.incident_resolved` in the documented webhook events, with their fields.
+
+### Fixed
+
+- A stats token with an invisible character or a line break inside is refused
+  with a fixed warning. The JDK's error quoted the whole token, so it ended up in
+  the logs and in `onError`.
+- A manual heartbeat that lands lifts the plan suspension. After an upgrade to
+  Gold the next beat could still be up to 30 minutes away, which the API reads as
+  an outage.
+- A listener that throws an `Error`, or a checked exception from Kotlin, no
+  longer stops the publisher that called it.
+- A `429` waits for its `Retry-After`. `X-RateLimit-Reset` only counts without
+  one, so a host clock that runs behind no longer stretches the wait.
+- A shard that starts while the package counts them no longer goes missing, which
+  could leave heartbeats off as `cluster-count-unknown` or undercount the servers.
+
 ## [0.3.0] - 2026-11-12
 
 ### Added

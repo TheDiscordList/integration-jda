@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -59,8 +60,16 @@ class AutoposterTest {
         return build(SINGLE, new AutopostOptions());
     }
 
-    private static PostResult await(java.util.concurrent.CompletableFuture<PostResult> future) throws Exception {
+    private static PostResult await(CompletableFuture<PostResult> future) throws Exception {
         return future.get(15, TimeUnit.SECONDS);
+    }
+
+    /** Read on the publisher's own thread, behind whatever it is doing. -1 when nothing is scheduled. */
+    private static long nextRunMillis(Publisher publisher) throws Exception {
+        CompletableFuture<Long> delay = new CompletableFuture<>();
+        publisher.execute(() -> delay.complete(
+                publisher.scheduled() ? publisher.timer.getDelay(TimeUnit.MILLISECONDS) : -1));
+        return delay.get(5, TimeUnit.SECONDS);
     }
 
     @Test
@@ -201,6 +210,18 @@ class AutoposterTest {
     }
 
     @Test
+    void aManualBeatThatLandsLiftsThePlanSuspension() throws Exception {
+        server.respond(403, "{}");
+        build();
+        poster.startHeartbeat();
+        server.take();
+
+        assertTrue(await(poster.postHeartbeat()).ok());
+
+        assertTrue(nextRunMillis(poster.heartbeat()) <= 35_000);
+    }
+
+    @Test
     void shardTransitionsBeatNoSoonerThanTenSecondsAfterTheLastBeat() throws Exception {
         build();
 
@@ -300,15 +321,25 @@ class AutoposterTest {
     }
 
     @Test
-    void rateLimitHonoursTheResetHeader() throws Exception {
+    void rateLimitHonoursTheResetHeaderWithoutARetryAfter() throws Exception {
         long reset = System.currentTimeMillis() / 1000 + 300;
-        server.respond(429, "{}", "Retry-After", "1", "X-RateLimit-Reset", Long.toString(reset));
+        server.respond(429, "{}", "X-RateLimit-Reset", Long.toString(reset));
 
         long now = Publisher.now();
         await(build(SINGLE, new AutopostOptions().statsInterval(Duration.ofMinutes(1))).postStats());
 
         assertTrue(poster.api().suspendedUntil >= now + 295_000);
         assertTrue(poster.api().suspendedUntil <= Publisher.now() + 303_000);
+    }
+
+    @Test
+    void aHostClockThatRunsBehindCannotStretchTheRetryAfter() throws Exception {
+        long reset = System.currentTimeMillis() / 1000 + 1_800;
+        server.respond(429, "{}", "Retry-After", "60", "X-RateLimit-Reset", Long.toString(reset));
+
+        await(build(SINGLE, new AutopostOptions().statsInterval(Duration.ofSeconds(30))).postStats());
+
+        assertTrue(poster.api().suspendedUntil <= Publisher.now() + 62_001);
     }
 
     @Test
@@ -465,6 +496,28 @@ class AutoposterTest {
     }
 
     @Test
+    void aMangledTokenIsInertAndNeverQuoted() throws Exception {
+        List<String> messages = new CopyOnWriteArrayList<>();
+        AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl()).listener(new Autoposter.Listener() {
+            @Override
+            public void onError(Failure failure) {
+                messages.add(failure.message());
+            }
+        });
+        options.backoffBaseMillis = 1;
+        for (String token : new String[] {"tdl\u200btoken", "tdl\ntoken", "tdl token", "tdl_tok\u00e9n"}) {
+            Autoposter inert = Autoposter.create(token, options, "ua", bot);
+            inert.build("1", SINGLE);
+
+            assertEquals("disabled", await(inert.postHeartbeat()).skipped());
+            assertTrue(inert.isInert());
+            inert.close();
+        }
+        assertEquals(List.of(), messages);
+        server.assertQuiet(200);
+    }
+
+    @Test
     void pastedBearerPrefixesAndWhitespaceAreStripped() throws Exception {
         AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl()).listener(events);
         poster = Autoposter.create("  Bearer tdl_token\n", options, "ua", bot);
@@ -538,6 +591,26 @@ class AutoposterTest {
     }
 
     @Test
+    void aListenerThrowingAnErrorDoesNotStopTheHeartbeat() throws Exception {
+        CountDownLatch posted = new CountDownLatch(1);
+        AutopostOptions options = new AutopostOptions().baseUrl(server.baseUrl())
+                .listener(new Autoposter.Listener() {
+                    @Override
+                    public void onPosted(Kind type, int status) {
+                        posted.countDown();
+                        throw new NoClassDefFoundError("listener boom");
+                    }
+                });
+        poster = Autoposter.create("tdl_token", options, "ua", bot);
+        poster.build("1", SINGLE);
+
+        poster.startHeartbeat();
+        assertTrue(posted.await(5, TimeUnit.SECONDS));
+
+        assertTrue(nextRunMillis(poster.heartbeat()) > 0, "no further beat is scheduled");
+    }
+
+    @Test
     void closedPostersAnswerWithoutSending() throws Exception {
         build().close();
 
@@ -558,7 +631,7 @@ class AutoposterTest {
         }));
 
         poster.postStats();
-        java.util.concurrent.CompletableFuture<PostResult> queued = poster.postStats();
+        CompletableFuture<PostResult> queued = poster.postStats();
         poster.close();
 
         assertEquals("closed", await(queued).skipped());

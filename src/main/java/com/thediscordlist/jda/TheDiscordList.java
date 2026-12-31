@@ -48,12 +48,18 @@ public final class TheDiscordList {
                 jda::addEventListener, jda::removeEventListener), token, options);
     }
 
-    /** Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. */
+    /**
+     * Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. A
+     * manager from {@code build(false)} without a shard total has no shards to listen to until its {@code login()}.
+     */
     public static Autoposter autopost(ShardManager shardManager, String token) {
         return autopost(shardManager, token, new AutopostOptions());
     }
 
-    /** Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. */
+    /**
+     * Auto-posts for every shard of a {@link ShardManager}, as one cluster unless the options say otherwise. A
+     * manager from {@code build(false)} without a shard total has no shards to listen to until its {@code login()}.
+     */
     public static Autoposter autopost(ShardManager shardManager, String token, AutopostOptions options) {
         Objects.requireNonNull(shardManager, "shardManager");
         return attach(new JdaBot(shardManager::getShards, shardManager::getShardsQueued,
@@ -205,10 +211,13 @@ public final class TheDiscordList {
             this.removeListener = removeListener;
         }
 
+        // The queue is read before the running shards throughout: one that starts in between is then counted
+        // twice rather than missed.
         Topology topology(AutopostOptions.Cluster override) {
+            int waiting = queued.getAsInt();
             List<JDA> running = shards.get();
             int lowest = running.stream().mapToInt(JdaBot::shardId).min().orElse(0);
-            return detect(override, running.size() + queued.getAsInt(), total.getAsInt(), lowest);
+            return detect(override, running.size() + waiting, total.getAsInt(), lowest);
         }
 
         @Override
@@ -228,8 +237,9 @@ public final class TheDiscordList {
         /** Only once every local shard is connected: a cache mid-load undercounts. */
         @Override
         public Integer serverCount() {
+            int waiting = queued.getAsInt();
             List<JDA> running = shards.get();
-            if (queued.getAsInt() > 0 || running.isEmpty()
+            if (waiting > 0 || running.isEmpty()
                     || running.stream().anyMatch(shard -> shard.getStatus() != JDA.Status.CONNECTED)) {
                 return null;
             }

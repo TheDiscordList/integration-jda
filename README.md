@@ -44,8 +44,9 @@ Your **stats token** is on the listing's manage page, under the API tab. It is
 scoped to one listing, so it is the only credential this package needs.
 
 `autopost` is safe to call before or after the bot is ready. With a missing
-token it logs one warning and returns an inert `Autoposter`: a forgotten
-environment variable never takes down a deploy.
+token, or one with whitespace or non-ASCII characters inside, it logs one warning
+and returns an inert `Autoposter`: a bad environment variable never takes down a
+deploy.
 
 ## Sharding
 
@@ -59,6 +60,10 @@ environment variable never takes down a deploy.
 ```java
 TheDiscordList.autopost(shardManager, System.getenv("TDL_TOKEN"));
 ```
+
+After `build(false)` without `setShardsTotal(...)`, call `shardManager.login()`
+first: until then JDA has no shards to listen to and throws a
+`NullPointerException`.
 
 Every process heartbeats for **itself**, with its own shards. A manager
 reporting "all fine" for a process whose host has died is exactly the failure
@@ -211,7 +216,14 @@ in constant time, and returns the parsed envelope. Failures throw
 | `server.joined` | `joined_at`, `user` (server listings only) |
 | `bot.added` | `added_at`, `user` |
 | `bot.stats_reported` | `guild_count`, `shard_count`, `reported_at` |
+| `post.published` | `title`, `excerpt`, `emoji`, `tag`, `url`, `published_at`, `user` |
+| `bot.incident_opened`, `bot.incident_updated`, `bot.incident_resolved` | `incident_id`, `title`, `message`, `state`, `severity`, `cluster_id`, `automatic`, `started_at`, `resolved_at`, `status_url` |
 | `webhook.ping` | `message` |
+
+An incident's `state` is `investigating`, `identified`, `monitoring` or
+`resolved`, and its `severity` is `down`, `degraded` or `none`. `cluster_id` is
+null when it covers the whole bot, `resolved_at` while it is open, and
+`status_url` while the public status page is off.
 
 `data` is a Jackson `JsonNode`, so a field added tomorrow is readable today, and
 an event name this version does not know still parses.
@@ -243,9 +255,9 @@ heartbeat's internal stats forward.
   suspends and re-probes every 30 minutes rather than disabling: the plan is
   checked per request, so a bot can gain it mid-run.
 - **Rate limits are shared.** Stats and commands share 60 requests a minute per
-  bot. A `429` suspends both, honouring `Retry-After` and `X-RateLimit-Reset`
-  for at most an hour, and the request is retried once the window lifts if that
-  comes before its next run. Heartbeats have a separate limit: a `429` on a beat
+  bot. A `429` suspends both for `Retry-After`, or until `X-RateLimit-Reset`
+  without one, for at most an hour, and the request is retried once the window
+  lifts if that comes before its next run. Heartbeats have a separate limit: a `429` on a beat
   holds back neither stats nor commands, and a `429` on those holds back no beat,
   since a dropped heartbeat reads as "down".
 - **`404` never means "bad token".** It means the id is unknown or belongs to a

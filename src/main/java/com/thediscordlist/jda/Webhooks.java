@@ -67,8 +67,9 @@ public final class Webhooks {
      *
      * @param id        equals {@code X-TDL-Delivery} and is stable across retries; deduplicate on it
      * @param event     {@code listing.bumped}, {@code listing.bump_ready}, {@code listing.upvoted},
-     *                  {@code server.joined}, {@code bot.added}, {@code bot.stats_reported}, {@code webhook.ping},
-     *                  or a newer name this version does not know yet
+     *                  {@code server.joined}, {@code bot.added}, {@code bot.stats_reported}, {@code post.published},
+     *                  {@code bot.incident_opened}, {@code bot.incident_updated}, {@code bot.incident_resolved},
+     *                  {@code webhook.ping}, or a newer name this version does not know yet
      * @param createdAt ISO 8601 enqueue time, not send time
      * @param data      the event-specific fields
      * @param raw       the whole parsed body

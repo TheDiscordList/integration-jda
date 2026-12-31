@@ -86,7 +86,7 @@ public final class Autoposter implements AutoCloseable {
         this.listener = options.listener == null ? new LoggingListener() : options.listener;
     }
 
-    /** A missing token returns an inert instance: a forgotten environment variable must not take down a deploy. */
+    /** A missing or mangled token returns an inert instance: a bad environment variable must not take down a deploy. */
     static Autoposter create(String token, AutopostOptions options, String userAgent, Bot bot) {
         AutopostOptions resolved = options == null ? new AutopostOptions() : options;
         String key = token == null ? "" : token.strip();
@@ -95,6 +95,12 @@ public final class Autoposter implements AutoCloseable {
         }
         if (key.isEmpty()) {
             LOG.log(Level.WARNING, "No TheDiscordList stats token supplied; auto-posting is disabled.");
+            return new Autoposter(resolved, null, bot);
+        }
+        // HttpRequest rejects such a header with a message that quotes the token, which would end up in the logs.
+        if (!key.chars().allMatch(c -> c > ' ' && c < 0x7f)) {
+            LOG.log(Level.WARNING, "The TheDiscordList stats token contains whitespace or characters that are not "
+                    + "plain ASCII; auto-posting is disabled. Copy it again from the listing's manage page.");
             return new Autoposter(resolved, null, bot);
         }
         return new Autoposter(resolved, new ApiClient(resolved.baseUrl, key, userAgent), bot);
@@ -270,7 +276,7 @@ public final class Autoposter implements AutoCloseable {
     private void notify(Consumer<Listener> event) {
         try {
             event.accept(listener);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             LOG.log(Level.WARNING, "A TheDiscordList listener threw", e);
         }
     }
